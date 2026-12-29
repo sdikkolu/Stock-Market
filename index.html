@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Market Dashboard</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);
+  --s1:#257de0;--s2:#f47230;--up:#0aac23;--down:#dc3c3d;--upText:#006c10;--downText:#b52b2c}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);
+  --s1:#338ced;--s2:#e76624;--upText:#53c556;--downText:#eb6263}}
+:root[data-theme="dark"]{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);
+  --s1:#338ced;--s2:#e76624;--upText:#53c556;--downText:#eb6263}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1280px;margin:0 auto;padding:20px}
+h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 10px}
+.sub{color:var(--ink2);font-size:12px}
+header,.filters,.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header{justify-content:space-between;margin-bottom:14px}
+.filters{margin-bottom:14px}
+button,select,input,.file{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:5px 10px}
+button,.file{cursor:pointer}
+button[aria-pressed="true"]{border-color:var(--s1);box-shadow:inset 0 0 0 1px var(--s1);font-weight:600}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px}
+.tile .v{font-size:26px;font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.up{color:var(--upText)}.down{color:var(--downText)}
+svg{display:block;width:100%;overflow:visible}
+svg text{fill:var(--ink2);font-size:11px;font-variant-numeric:tabular-nums}
+.hero{font-size:32px;font-weight:600}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--ink2);margin:6px 0}
+.key{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:5px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}
+th:first-child,td:first-child,#watch th:nth-child(-n+3),#watch td:nth-child(-n+3){text-align:left}
+th{font-size:12px;color:var(--ink2);font-weight:500}
+th button{border:0;padding:0;background:none;color:inherit}
+tbody tr[data-s]{cursor:pointer}
+tbody tr[data-s]:hover,tr.sel{background:var(--grid)}
+td svg{width:100px;height:28px;margin-left:auto}
+#tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:7px 10px;font-size:12px;white-space:pre;display:none;z-index:5}
+details{margin-top:8px}summary{cursor:pointer;color:var(--ink2);font-size:12px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Stock Market Dashboard</h1>
+      <div class="sub" id="asof"></div>
+    </div>
+    <button id="theme">Toggle theme</button>
+  </header>
+
+  <div class="filters">
+    <div class="row" id="ranges" role="group" aria-label="Time range"></div>
+    <select id="sector" aria-label="Sector"></select>
+    <input id="search" type="search" placeholder="Search symbol or name" aria-label="Search">
+    <label class="file">Import CSV <input id="csv" type="file" accept=".csv" hidden></label>
+    <span class="sub" id="msg" role="status">CSV columns: Date, Close, Volume (optional)</span>
+  </div>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="grid">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2 id="title"></h2>
+          <span class="hero" id="price"></span> <span id="chg"></span>
+        </div>
+        <button id="ma" aria-pressed="true">20-day average</button>
+      </div>
+      <div class="legend" id="legend"></div>
+      <svg id="line" height="280" role="img" aria-label="Closing price"></svg>
+      <h2 style="margin:14px 0 4px">Volume</h2>
+      <svg id="vol" height="80" role="img" aria-label="Daily volume"></svg>
+      <details><summary>View data table</summary><div class="scroll" style="max-height:240px" id="data"></div></details>
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:14px">
+        <h2 id="secTitle"></h2>
+        <svg id="sectors" role="img" aria-label="Average change by sector"></svg>
+      </div>
+      <div class="card">
+        <h2 id="movTitle"></h2>
+        <div id="movers"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Watchlist</h2>
+    <div class="scroll"><table id="watch"></table></div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const RANGES = {"1M":21,"3M":63,"6M":126,"1Y":252};
+const state = {range:"3M", sector:"All", q:"", sym:"NVLT", ma:true, sort:"chg", dir:-1};
+
+/* ---------- Simulated data (seeded, so it is the same on every load) ---------- */
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const rand = rng(42);
+const gauss = () => Math.sqrt(-2*Math.log(1-rand()))*Math.cos(2*Math.PI*rand());
+
+const DATES = [];
+for (let d = new Date(Date.UTC(2026,11,28)); DATES.length < 260; d.setUTCDate(d.getUTCDate()-1))
+  if (d.getUTCDay()%6) DATES.unshift(d.toISOString().slice(0,10));
+
+const STOCKS = [
+  ["NVLT","Novalight Systems","Technology",182],["QBIT","Qubit Harbor","Technology",96],["CLDR","Cloudridge","Technology",241],
+  ["HLTH","Heliotrope Health","Healthcare",134],["GENV","Genvera Labs","Healthcare",58],
+  ["BNKR","Bankroot Financial","Financials",77],["LDGR","Ledgerline","Financials",163],
+  ["SOLR","Solaris Grid","Energy",45],["PTRO","Petrova Fuels","Energy",88],
+  ["CART","Cartwheel Retail","Consumer",67],["BRWD","Brewdale Foods","Consumer",112],
+  ["RAIL","Ironway Logistics","Industrials",204]
+].map(([sym,name,sector,start]) => {
+  const drift = (rand()-.45)*.002, vola = .011 + rand()*.014, base = 1e6 + rand()*9e6;
+  let p = start;
+  const close = [], vol = [];
+  for (let i=0;i<DATES.length;i++){
+    const shock = gauss();
+    p *= Math.exp(drift + vola*shock);
+    close.push(p);
+    vol.push(Math.round(base*(.6 + rand()*.6 + Math.abs(shock)*.35)));
+  }
+  return {sym,name,sector,close,vol,dates:DATES};
+});
+const SAMPLE = STOCKS.slice();
+
+/* ---------- Helpers ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#"+c.charCodeAt(0)+";");
+const money = v => v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const compact = v => Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:1}).format(v);
+const pct = v => (v>=0?"▲ +":"▼ −") + Math.abs(v).toFixed(2) + "%";
+const delta = v => `<span class="${v>=0?"up":"down"}">${pct(v)}</span>`;
+const span = s => Math.min(RANGES[state.range], s.close.length-1);
+const change = (s,n=span(s)) => (s.close.at(-1)/s.close.at(-1-n)-1)*100;
+const find = sym => STOCKS.find(s => s.sym===sym);
+const visible = () => STOCKS.filter(s => (state.sector==="All"||s.sector===state.sector) &&
+  (s.sym+" "+s.name).toLowerCase().includes(state.q));
+
+function showTip(e,text){
+  const t=$("tip"); t.textContent=text; t.style.display="block";
+  t.style.left=Math.min(e.clientX+14, innerWidth-t.offsetWidth-8)+"px";
+  t.style.top=Math.max(e.clientY-t.offsetHeight-10, 8)+"px";
+}
+const hideTip = () => $("tip").style.display="none";
+
+function spark(vals){
+  const lo=Math.min(...vals), hi=Math.max(...vals);
+  const pts=vals.map((v,i)=>`${i/(vals.length-1)*100},${26-(v-lo)/(hi-lo||1)*24}`).join(" ");
+  return `<svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--s1)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+/* ---------- Renderers ---------- */
+function renderTiles(){
+  // Equal-weighted indices, rebased to 1000 at the start of the sample history.
+  const groups=[["Market composite",SAMPLE],["Tech index",SAMPLE.filter(s=>s.sector==="Technology")],
+    ["Non-tech index",SAMPLE.filter(s=>s.sector!=="Technology")]];
+  let html=groups.map(([name,list])=>{
+    const series=DATES.map((_,i)=>list.reduce((a,s)=>a+s.close[i]/s.close[0],0)/list.length*1000);
+    return `<div class="card tile"><div class="sub">${name}</div><div class="v">${money(series.at(-1))}</div>${delta(change({close:series}))} <span class="sub">${state.range}</span></div>`;
+  }).join("");
+  const up=SAMPLE.filter(s=>change(s)>=0).length;
+  html+=`<div class="card tile"><div class="sub">Market breadth (${state.range})</div><div class="v">${up} / ${SAMPLE.length}</div><span class="sub">stocks advancing</span></div>`;
+  $("tiles").innerHTML=html;
+}
+
+function renderChart(){
+  const s=find(state.sym), n=span(s)+1, from=s.close.length-n;
+  const dates=s.dates.slice(from), close=s.close.slice(from), vol=s.vol.slice(from);
+  const avg=close.map((_,i)=>{const j=from+i; return j<19?null:s.close.slice(j-19,j+1).reduce((a,b)=>a+b,0)/20});
+  const showMa=state.ma && avg.some(v=>v!==null);
+  $("title").textContent=`${s.name} (${s.sym})`;
+  $("price").textContent=money(close.at(-1));
+  $("chg").innerHTML=delta(change(s))+` <span class="sub">${state.range}</span>`;
+  $("legend").innerHTML=showMa?`<span><i class="key" style="background:var(--s1)"></i>Close</span><span><i class="key" style="background:var(--s2)"></i>20-day average</span>`:"";
+
+  const W=$("line").clientWidth, H=280, L=52, R=8, T=8, B=22;
+  const all=close.concat(showMa?avg.filter(v=>v!==null):[]);
+  let lo=Math.min(...all), hi=Math.max(...all); const pad=(hi-lo)*.08||1; lo-=pad; hi+=pad;
+  const x=i=>L+i/(n-1)*(W-L-R), y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  let g="";
+  for(let k=0;k<5;k++){const v=lo+(hi-lo)*k/4;
+    g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${money(v)}</text>`}
+  const ticks=W<500?3:5;
+  for(let k=0;k<ticks;k++){const i=Math.round(k*(n-1)/(ticks-1));
+    g+=`<text x="${x(i)}" y="${H-4}" text-anchor="${k===0?"start":k===ticks-1?"end":"middle"}">${esc(dates[i])}</text>`}
+  const path=a=>a.map((v,i)=>v===null?"":`${i&&a[i-1]!==null?"L":"M"}${x(i)},${y(v)}`).join("");
+  if(showMa) g+=`<path d="${path(avg)}" fill="none" stroke="var(--s2)" stroke-width="2"/>`;
+  g+=`<path d="${path(close)}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>`;
+  g+=`<g id="cross" visibility="hidden"><line y1="${T}" y2="${H-B}" stroke="var(--axis)"/><circle r="4" fill="var(--s1)" stroke="var(--surface)" stroke-width="2"/></g>`;
+  $("line").setAttribute("viewBox",`0 0 ${W} ${H}`);
+  $("line").innerHTML=g;
+
+  const vmax=Math.max(...vol)||1, step=(W-L-R)/n, bw=Math.max(1,step-2);
+  $("vol").setAttribute("viewBox",`0 0 ${W} 80`);
+  $("vol").innerHTML=`<text x="${L-8}" y="10" text-anchor="end">${compact(vmax)}</text><text x="${L-8}" y="80" text-anchor="end">0</text>`+
+    vol.map((v,i)=>{const h=v/vmax*76,r=Math.min(4,bw/2,h),bx=L+i*step+(step-bw)/2;
+      return `<path d="M${bx},80v${-(h-r)}q0,${-r} ${r},${-r}h${bw-2*r}q${r},0 ${r},${r}v${h-r}z" fill="var(--s1)"/>`}).join("")+
+    `<line x1="${L}" x2="${W-R}" y1="80" y2="80" stroke="var(--axis)"/>`;
+
+  const hover=(e,i)=>{
+    const c=$("cross"); c.setAttribute("visibility","visible");
+    c.firstChild.setAttribute("x1",x(i)); c.firstChild.setAttribute("x2",x(i));
+    c.lastChild.setAttribute("cx",x(i)); c.lastChild.setAttribute("cy",y(close[i]));
+    showTip(e,`${dates[i]}\nClose   ${money(close[i])}`+(showMa&&avg[i]!==null?`\n20-day  ${money(avg[i])}`:"")+`\nVolume  ${compact(vol[i])}`);
+  };
+  const clamp=i=>Math.max(0,Math.min(n-1,i));
+  const out=()=>{hideTip();$("cross").setAttribute("visibility","hidden")};
+  $("line").onpointermove=e=>{const px=e.clientX-$("line").getBoundingClientRect().left; hover(e,clamp(Math.round((px-L)/(W-L-R)*(n-1))))};
+  $("vol").onpointermove=e=>{const px=e.clientX-$("vol").getBoundingClientRect().left; hover(e,clamp(Math.floor((px-L)/step)))};
+  $("line").onpointerleave=$("vol").onpointerleave=out;
+
+  $("data").innerHTML=`<table><thead><tr><th>Date</th><th>Close</th><th>20-day avg</th><th>Volume</th></tr></thead><tbody>`+
+    dates.map((d,i)=>`<tr><td>${esc(d)}</td><td>${money(close[i])}</td><td>${avg[i]===null?"–":money(avg[i])}</td><td>${vol[i].toLocaleString("en-US")}</td></tr>`).reverse().join("")+`</tbody></table>`;
+}
+
+function renderSectors(){
+  const names=[...new Set(SAMPLE.map(s=>s.sector))];
+  const rows=names.map(name=>{const l=SAMPLE.filter(s=>s.sector===name);
+    return {name,v:l.reduce((a,s)=>a+change(s),0)/l.length}}).sort((a,b)=>b.v-a.v);
+  $("secTitle").textContent=`Sector performance (${state.range})`;
+  const svg=$("sectors"), W=svg.clientWidth, rh=30, L=80, val=54;
+  const max=Math.max(...rows.map(r=>Math.abs(r.v)))||1;
+  const mid=L+val+(W-L-2*val)/2, half=(W-L-2*val)/2;
+  svg.setAttribute("height",rows.length*rh); svg.setAttribute("viewBox",`0 0 ${W} ${rows.length*rh}`);
+  svg.innerHTML=rows.map((r,i)=>{
+    const w=Math.abs(r.v)/max*half, d=r.v>=0?1:-1, rad=Math.min(4,w), y=i*rh+7, h=16;
+    const bar=`M${mid},${y}h${d*(w-rad)}q${d*rad},0 ${d*rad},${rad}v${h-2*rad}q0,${rad} ${-d*rad},${rad}h${-d*(w-rad)}z`;
+    return `<g data-tip="${esc(r.name)}: ${pct(r.v)}"><rect x="0" y="${i*rh}" width="${W}" height="${rh}" fill="transparent"/>
+      <text x="0" y="${y+12}">${esc(r.name)}</text><path d="${bar}" fill="var(--${d>0?"up":"down"})"/>
+      <text x="${mid+d*(w+6)}" y="${y+12}" text-anchor="${d>0?"start":"end"}">${d>0?"+":"−"}${Math.abs(r.v).toFixed(1)}%</text></g>`;
+  }).join("")+`<line x1="${mid}" x2="${mid}" y1="0" y2="${rows.length*rh}" stroke="var(--axis)"/>`;
+  svg.querySelectorAll("g").forEach(g=>{g.onpointermove=e=>showTip(e,g.dataset.tip); g.onpointerleave=hideTip});
+}
+
+function renderMovers(){
+  const list=visible().slice().sort((a,b)=>change(b)-change(a));
+  const gain=list.filter(s=>change(s)>=0).slice(0,3), lose=list.filter(s=>change(s)<0).slice(-3).reverse();
+  const block=(title,l)=>`<div class="sub" style="margin-top:6px">${title}</div><table><tbody>`+
+    (l.map(s=>`<tr data-s="${esc(s.sym)}"><td>${esc(s.sym)}</td><td>${delta(change(s))}</td></tr>`).join("")||`<tr><td>None</td></tr>`)+`</tbody></table>`;
+  $("movTitle").textContent=`Top movers (${state.range})`;
+  $("movers").innerHTML=block("Gainers",gain)+block("Losers",lose);
+}
+
+function renderWatch(){
+  const cols=[["sym","Symbol"],["name","Name"],["sector","Sector"],["last","Last"],["day","1 day"],["chg",state.range+" change"],["volume","Volume"]];
+  const get={sym:s=>s.sym,name:s=>s.name,sector:s=>s.sector,last:s=>s.close.at(-1),day:s=>change(s,1),chg:s=>change(s),volume:s=>s.vol.at(-1)};
+  const f=get[state.sort];
+  const list=visible().sort((a,b)=>(f(a)>f(b)?1:f(a)<f(b)?-1:0)*state.dir);
+  $("watch").innerHTML=`<thead><tr>`+cols.map(([k,l])=>`<th aria-sort="${state.sort===k?(state.dir>0?"ascending":"descending"):"none"}"><button data-k="${k}">${l}${state.sort===k?(state.dir>0?" ↑":" ↓"):""}</button></th>`).join("")+`<th>Trend</th></tr></thead><tbody>`+
+    (list.map(s=>`<tr data-s="${esc(s.sym)}" tabindex="0" class="${s.sym===state.sym?"sel":""}"><td><b>${esc(s.sym)}</b></td><td>${esc(s.name)}</td><td>${esc(s.sector)}</td><td>${money(s.close.at(-1))}</td><td>${delta(change(s,1))}</td><td>${delta(change(s))}</td><td>${compact(s.vol.at(-1))}</td><td>${spark(s.close.slice(-span(s)-1))}</td></tr>`).join("")||`<tr><td colspan="8">No matching stocks</td></tr>`)+`</tbody>`;
+}
+
+function renderControls(){
+  $("ranges").innerHTML=Object.keys(RANGES).map(r=>`<button data-r="${r}" aria-pressed="${r===state.range}">${r}</button>`).join("");
+  $("sector").innerHTML=["All",...new Set(STOCKS.map(s=>s.sector))].map(v=>`<option value="${esc(v)}" ${v===state.sector?"selected":""}>${v==="All"?"All sectors":esc(v)}</option>`).join("");
+  $("asof").textContent=`SIMULATED DATA · fictional companies · sample series ends ${DATES.at(-1)} · not investment advice`;
+}
+
+function render(){renderControls();renderTiles();renderChart();renderSectors();renderMovers();renderWatch()}
+
+/* ---------- CSV import ---------- */
+function parseCsv(text){
+  const lines=text.replace(/^\uFEFF/,"").trim().split(/\r?\n/).map(l=>(l.match(/("[^"]*"|[^,]*)(,|$)/g)||[]).map(c=>c.replace(/,$/,"").replace(/^"|"$/g,"").trim()));
+  const head=(lines.shift()||[]).map(h=>h.toLowerCase());
+  const d=head.indexOf("date"), c=head.indexOf("close"), v=head.indexOf("volume");
+  if(d<0||c<0) throw new Error("needs Date and Close columns");
+  const num=s=>Number(String(s||"").replace(/[$,]/g,""));
+  const rows=lines.map(l=>({t:Date.parse(l[d]),date:l[d],close:num(l[c]),vol:v<0?0:num(l[v])||0}))
+    .filter(r=>r.t&&r.close>0).sort((a,b)=>a.t-b.t);
+  if(rows.length<2) throw new Error("needs at least 2 valid rows");
+  return rows;
+}
+$("csv").onchange=async e=>{
+  const file=e.target.files[0]; if(!file) return;
+  try{
+    const rows=parseCsv(await file.text());
+    const sym=file.name.replace(/\.csv$/i,"").replace(/[^A-Za-z0-9.]/g,"").toUpperCase().slice(0,8)||"CUSTOM";
+    const old=STOCKS.findIndex(s=>s.sym===sym); 
+    if(old>=0 && STOCKS[old].sector!=="Imported") throw new Error(sym+" is already a sample symbol; rename the file");
+    const item={sym,name:"Imported: "+file.name,sector:"Imported",dates:rows.map(r=>r.date),close:rows.map(r=>r.close),vol:rows.map(r=>r.vol)};
+    if(old>=0) STOCKS[old]=item; else STOCKS.push(item);
+    Object.assign(state,{sym,sector:"All",q:""}); $("search").value="";
+    $("msg").textContent=`Loaded ${rows.length} rows as ${sym}. Index tiles and sectors stay sample-only.`;
+    render();
+  }catch(err){$("msg").textContent="Import failed: "+err.message}
+  e.target.value="";
+};
+
+/* ---------- Events ---------- */
+$("ranges").onclick=e=>{const r=e.target.dataset.r; if(r){state.range=r;render()}};
+$("sector").onchange=e=>{state.sector=e.target.value;renderMovers();renderWatch()};
+$("search").oninput=e=>{state.q=e.target.value.trim().toLowerCase();renderMovers();renderWatch()};
+$("ma").onclick=e=>{state.ma=!state.ma;e.target.setAttribute("aria-pressed",state.ma);renderChart()};
+const pick=e=>{const row=e.target.closest("tr[data-s]"); if(row){state.sym=row.dataset.s;renderChart();renderWatch()}};
+$("movers").onclick=pick;
+$("watch").onclick=e=>{
+  const k=e.target.dataset.k;
+  if(k){state.dir=state.sort===k?-state.dir:(["sym","name","sector"].includes(k)?1:-1);state.sort=k;renderWatch()} else pick(e);
+};
+$("watch").onkeydown=e=>{if(e.key==="Enter") pick(e)};
+$("theme").onclick=()=>{
+  const root=document.documentElement;
+  const dark=root.dataset.theme?root.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme=dark?"light":"dark";
+};
+let timer; addEventListener("resize",()=>{clearTimeout(timer);timer=setTimeout(render,100)});
+render();
+</script>
+</body>
+</html>
